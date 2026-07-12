@@ -6,6 +6,21 @@ _THUMB = {True: "👍", False: "👎"}
 _CHECK = {True: "✅", False: "❌"}
 
 
+def aggregate(reviews: list[dict]) -> dict:
+    """Averages and percentages over a list of reviews; {'count': 0} when empty."""
+    if not reviews:
+        return {"count": 0}
+    count = len(reviews)
+    return {
+        "count": count,
+        "avg_quality": round(sum(r["quality"] for r in reviews) / count, 1),
+        "avg_scale": round(sum(r["scale"] for r in reviews) / count, 1),
+        "pct_liked": round(100 * sum(r["liked"] for r in reviews) / count),
+        "pct_recommend": round(100 * sum(r["recommend"] for r in reviews) / count),
+        "pct_again": round(100 * sum(r["again"] for r in reviews) / count),
+    }
+
+
 def category_listing_embed(categories: dict) -> discord.Embed:
     """One field per category, showing its labels."""
     embed = discord.Embed(title="Review categories", color=discord.Color.blurple())

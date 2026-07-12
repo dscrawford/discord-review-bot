@@ -1,6 +1,6 @@
 """Cycles 13/16: embed builders and aggregation — pure data in, embeds out."""
 
-from reviews.embeds import review_embed
+from reviews.embeds import aggregate, review_embed
 
 CATEGORY = {
     "name": "TV Shows",
@@ -60,3 +60,25 @@ class TestReviewEmbed:
         review = dict(REVIEW, comment="")
         data = review_embed(CATEGORY, review, replaced=False).to_dict()
         assert "description" not in data or not data["description"]
+
+
+class TestAggregate:
+    def test_averages_and_percentages(self):
+        reviews = [
+            dict(REVIEW, quality=10, scale=5, liked=True, recommend=True, again=True),
+            dict(REVIEW, quality=5, scale=2, liked=False, recommend=True, again=False),
+        ]
+        agg = aggregate(reviews)
+        assert agg["count"] == 2
+        assert agg["avg_quality"] == 7.5
+        assert agg["avg_scale"] == 3.5
+        assert agg["pct_liked"] == 50
+        assert agg["pct_recommend"] == 100
+        assert agg["pct_again"] == 50
+
+    def test_rounding(self):
+        reviews = [dict(REVIEW, quality=q) for q in (9, 9, 8)]
+        assert aggregate(reviews)["avg_quality"] == 8.7
+
+    def test_empty(self):
+        assert aggregate([]) == {"count": 0}

@@ -75,9 +75,26 @@ class TestParseCheck:
             parse_check("")
 
 
+class TestRangeConstants:
+    def test_shared_ranges(self):
+        from reviews.parsing import QUALITY_RANGE, SCALE_RANGE
+
+        assert QUALITY_RANGE == (0, 10)
+        assert SCALE_RANGE == (0, 5)
+
+
 class TestParseNonempty:
     def test_returns_stripped_text(self):
         assert parse_nonempty("  Severance ") == "Severance"
+
+    def test_control_characters_removed(self):
+        # \x1f is the item-key separator; it must never survive parsing
+        assert parse_nonempty("A\x1fB") == "AB"
+        assert parse_nonempty("A\x00\x08B") == "AB"
+
+    def test_only_control_characters_is_empty(self):
+        with pytest.raises(ParseError):
+            parse_nonempty("\x1f\x00")
 
     def test_empty_raises(self):
         with pytest.raises(ParseError):

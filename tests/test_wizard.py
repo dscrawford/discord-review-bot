@@ -121,6 +121,14 @@ class TestBuildQuestions:
         assert "Would I watch it again" in by_key["again"]
         assert "skip" in by_key["comment"]
 
+    def test_item_answers_capped_at_100_chars(self):
+        # keeps "{item} — {sub_item}" embed titles under Discord's 256-char limit
+        by_key = {q.key: q.parser for q in build_questions(CATEGORY)}
+        for key in ("item", "sub_item"):
+            assert by_key[key]("x" * 100) == "x" * 100
+            with pytest.raises(ParseError):
+                by_key[key]("x" * 101)
+
     def test_parsers_wired_to_right_ranges(self):
         by_key = {q.key: q.parser for q in build_questions(CATEGORY)}
         assert by_key["quality"]("10") == 10

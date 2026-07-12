@@ -24,18 +24,23 @@ class WizardCancelled(Exception):
 
 def build_questions(category: dict) -> list[Question]:
     """The fixed 8-question review sequence, labeled from a category dict."""
+    def item_name(text):
+        return parsing.parse_nonempty(text, max_len=parsing.ITEM_MAX_LEN)
+
+    quality_lo, quality_hi = parsing.QUALITY_RANGE
+    scale_lo, scale_hi = parsing.SCALE_RANGE
     return [
-        Question("item", f"{category['item_label']}?", parsing.parse_nonempty),
-        Question("sub_item", f"{category['sub_item_label']}?", parsing.parse_nonempty),
+        Question("item", f"{category['item_label']}?", item_name),
+        Question("sub_item", f"{category['sub_item_label']}?", item_name),
         Question(
             "quality",
-            f"{category['quality_label']} (0-10)?",
-            lambda t: parsing.parse_int_range(t, 0, 10),
+            f"{category['quality_label']} ({quality_lo}-{quality_hi})?",
+            lambda t: parsing.parse_int_range(t, quality_lo, quality_hi),
         ),
         Question(
             "scale",
-            f"{category['scale_label']} (0-5)?",
-            lambda t: parsing.parse_int_range(t, 0, 5),
+            f"{category['scale_label']} ({scale_lo}-{scale_hi})?",
+            lambda t: parsing.parse_int_range(t, scale_lo, scale_hi),
         ),
         Question(
             "liked", "Do I like it? (👍/👎 — neutral counts as 👎)", parsing.parse_thumbs

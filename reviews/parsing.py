@@ -1,5 +1,7 @@
 """Pure input parsers for wizard answers. All raise ParseError on bad input."""
 
+import unicodedata
+
 
 class ParseError(Exception):
     """The reply couldn't be understood; .args[0] is a user-facing message."""
@@ -46,10 +48,24 @@ def parse_thumbs(text: str) -> bool:
 
 _COMMENT_SKIP_WORDS = frozenset({"skip", "none"})
 
+# Shared score ranges — wizard parsers and embed "/10" displays must agree.
+QUALITY_RANGE = (0, 10)
+SCALE_RANGE = (0, 5)
+
+# Item/sub-item cap keeps "{item} — {sub_item}" titles under Discord's 256 chars.
+ITEM_MAX_LEN = 100
+
+
+def _strip_control_chars(text: str) -> str:
+    # Note: \x1c-\x1f count as .isspace() in Python, so filter by category.
+    return "".join(
+        ch for ch in text if ch in "\n\t " or unicodedata.category(ch) != "Cc"
+    )
+
 
 def parse_nonempty(text: str, max_len: int = 200) -> str:
     """A required free-text answer (item/sub-item names)."""
-    text = text.strip()
+    text = _strip_control_chars(text).strip()
     if not text:
         raise ParseError("Please give a non-empty answer.")
     if len(text) > max_len:
@@ -69,7 +85,9 @@ def parse_int_range(text: str, lo: int, hi: int) -> int:
     try:
         value = int(text)
     except ValueError:
-        raise ParseError(f"Please answer with a whole number between {lo} and {hi}.")
+        raise ParseError(
+            f"Please answer with a whole number between {lo} and {hi}."
+        ) from None
     if not lo <= value <= hi:
         raise ParseError(f"That's out of range — please pick a number between {lo} and {hi}.")
     return value

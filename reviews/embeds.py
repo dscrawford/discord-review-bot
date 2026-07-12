@@ -6,6 +6,23 @@ _THUMB = {True: "👍", False: "👎"}
 _CHECK = {True: "✅", False: "❌"}
 
 
+def category_listing_embed(categories: dict) -> discord.Embed:
+    """One field per category, showing its labels."""
+    embed = discord.Embed(title="Review categories", color=discord.Color.blurple())
+    for category in categories.values():
+        embed.add_field(
+            name=category["name"],
+            value=(
+                f"{category['item_label']} / {category['sub_item_label']} · "
+                f"{category['quality_label']} (0-10) · "
+                f"{category['scale_label']} (0-5) · "
+                f"{category['again_label']}?"
+            ),
+            inline=False,
+        )
+    return embed
+
+
 def review_embed(category: dict, review: dict, *, replaced: bool) -> discord.Embed:
     embed = discord.Embed(
         title=f"{review['item']} — {review['sub_item']}",

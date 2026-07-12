@@ -69,6 +69,41 @@ class Reviews(commands.Cog):
         finally:
             self._active.discard(session)
 
+    @commands.guild_only()
+    @commands.command(name="reviews")
+    async def reviews(self, ctx, category_name: str, *, item: str | None = None):
+        """Show reviews in a category — all items, or one item's summary.
+
+        Quote multi-word category names, e.g. `[p]reviews "TV Shows" Severance`.
+        """
+        category = await storage.get_category(self.config, ctx.guild, category_name)
+        if category is None:
+            await ctx.send(f"No category named `{category_name}` exists.")
+            return
+        slug = storage.slugify(category["name"])
+        items = await storage.get_items_in_category(self.config, ctx.guild, slug)
+
+        if item is None:
+            if not items:
+                await ctx.send(f"No reviews yet in **{category['name']}**.")
+                return
+            await ctx.send(embed=embeds.item_listing_embed(category, items))
+            return
+
+        item_slug = storage.slugify(item)
+        groups: dict[str, list[dict]] = {}
+        item_display = item
+        for per_user in items.values():
+            reviews_list = list(per_user.values())
+            first = reviews_list[0]
+            if storage.slugify(first["item"]) == item_slug:
+                item_display = first["item"]
+                groups[first["sub_item"]] = reviews_list
+        if not groups:
+            await ctx.send(f"No reviews for `{item}` in **{category['name']}**.")
+            return
+        await ctx.send(embed=embeds.item_summary_embed(category, item_display, groups))
+
     def _make_reply_waiter(self, ctx):
         def check(message):
             return message.author == ctx.author and message.channel == ctx.channel

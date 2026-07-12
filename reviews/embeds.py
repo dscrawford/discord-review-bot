@@ -21,6 +21,56 @@ def aggregate(reviews: list[dict]) -> dict:
     }
 
 
+_MAX_AUTHOR_LINES = 10
+_MAX_COMMENT_LEN = 60
+
+
+def _plural_reviews(count: int) -> str:
+    return f"{count} review" if count == 1 else f"{count} reviews"
+
+
+def item_listing_embed(category: dict, items: dict) -> discord.Embed:
+    """One line per reviewed (item, sub-item) with count and average quality."""
+    lines = []
+    for per_user in items.values():
+        reviews = list(per_user.values())
+        agg = aggregate(reviews)
+        first = reviews[0]
+        lines.append(
+            f"**{first['item']}** — {first['sub_item']} · "
+            f"{_plural_reviews(agg['count'])} · "
+            f"avg {category['quality_label']} {agg['avg_quality']}/10"
+        )
+    return discord.Embed(
+        title=f"{category['name']} reviews",
+        description="\n".join(lines),
+        color=discord.Color.blurple(),
+    )
+
+
+def item_summary_embed(
+    category: dict, item_display: str, groups: dict[str, list[dict]]
+) -> discord.Embed:
+    """One field per sub-item, with aggregate stats and per-author lines."""
+    embed = discord.Embed(title=item_display, color=discord.Color.blurple())
+    for sub_item, reviews in groups.items():
+        agg = aggregate(reviews)
+        lines = [
+            f"Avg {category['quality_label']}: {agg['avg_quality']}/10 · "
+            f"Avg {category['scale_label']}: {agg['avg_scale']}/5",
+            f"👍 {agg['pct_liked']}% · Recommend {agg['pct_recommend']}% · "
+            f"Again {agg['pct_again']}% · {_plural_reviews(agg['count'])}",
+        ]
+        for review in reviews[:_MAX_AUTHOR_LINES]:
+            line = f"— {review['author_name']}: {review['quality']}/10"
+            if review["comment"]:
+                comment = review["comment"][:_MAX_COMMENT_LEN]
+                line += f' "{comment}"'
+            lines.append(line)
+        embed.add_field(name=sub_item, value="\n".join(lines), inline=False)
+    return embed
+
+
 def category_listing_embed(categories: dict) -> discord.Embed:
     """One field per category, showing its labels."""
     embed = discord.Embed(title="Review categories", color=discord.Color.blurple())

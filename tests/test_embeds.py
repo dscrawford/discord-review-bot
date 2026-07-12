@@ -1,6 +1,11 @@
 """Cycles 13/16: embed builders and aggregation — pure data in, embeds out."""
 
-from reviews.embeds import aggregate, review_embed
+from reviews.embeds import (
+    aggregate,
+    item_listing_embed,
+    item_summary_embed,
+    review_embed,
+)
 
 CATEGORY = {
     "name": "TV Shows",
@@ -82,3 +87,36 @@ class TestAggregate:
 
     def test_empty(self):
         assert aggregate([]) == {"count": 0}
+
+
+class TestItemListingEmbed:
+    def test_lists_items_with_counts_and_averages(self):
+        items = {
+            "severance\x1fseason 1": {
+                "1": dict(REVIEW, quality=9),
+                "2": dict(REVIEW, quality=7, author_id=2, author_name="alex"),
+            },
+            "severance\x1fseason 2": {"1": dict(REVIEW, sub_item="Season 2")},
+        }
+        text = str(item_listing_embed(CATEGORY, items).to_dict())
+        assert "Severance" in text
+        assert "Season 1" in text and "Season 2" in text
+        assert "2 reviews" in text and "1 review" in text
+        assert "8.0" in text  # avg of 9 and 7
+
+
+class TestItemSummaryEmbed:
+    def test_field_per_sub_item_with_stats_and_authors(self):
+        groups = {
+            "Season 1": [
+                dict(REVIEW, quality=9),
+                dict(REVIEW, quality=7, liked=False, author_name="alex"),
+            ]
+        }
+        data = item_summary_embed(CATEGORY, "Severance", groups).to_dict()
+        assert data["title"] == "Severance"
+        (field,) = data["fields"]
+        assert field["name"] == "Season 1"
+        assert "8.0/10" in field["value"]
+        assert "50%" in field["value"]
+        assert "daniel" in field["value"] and "alex" in field["value"]

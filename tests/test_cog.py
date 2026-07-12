@@ -175,3 +175,42 @@ class TestReviewCommand:
         await cog.review.callback(cog, ctx, category_name="TV Shows")
         assert "invalid" in ctx.send.await_args.args[0].casefold()
         assert cog._active == set()
+
+
+async def submit_review(cog, ctx, *answers):
+    cog.bot.wait_for.side_effect = scripted_messages(*answers)
+    await cog.review.callback(cog, ctx, category_name="TV Shows")
+
+
+class TestReviewsSummaryCommand:
+    async def test_unknown_category_reports(self, cog, ctx):
+        await cog.reviews.callback(cog, ctx, category_name="nope")
+        assert "no category" in ctx.send.await_args.args[0].casefold()
+
+    async def test_empty_category_reports(self, cog, ctx):
+        await add_tv_shows(cog, ctx)
+        await cog.reviews.callback(cog, ctx, category_name="TV Shows")
+        assert "no reviews yet" in ctx.send.await_args.args[0].casefold()
+
+    async def test_lists_items(self, cog, ctx):
+        await add_tv_shows(cog, ctx)
+        await submit_review(cog, ctx, *GOOD_ANSWERS)
+        await cog.reviews.callback(cog, ctx, category_name="TV Shows")
+        embed = ctx.send.await_args.kwargs["embed"]
+        assert "Severance" in str(embed.to_dict())
+
+    async def test_item_summary_groups_sub_items(self, cog, ctx):
+        await add_tv_shows(cog, ctx)
+        await submit_review(cog, ctx, *GOOD_ANSWERS)
+        await submit_review(
+            cog, ctx, "Severance", "Season 2", "7", "3", "👎", "❌", "❌", "skip"
+        )
+        await cog.reviews.callback(cog, ctx, category_name="TV Shows", item="severance")
+        data = ctx.send.await_args.kwargs["embed"].to_dict()
+        assert data["title"] == "Severance"
+        assert {f["name"] for f in data["fields"]} == {"Season 1", "Season 2"}
+
+    async def test_item_without_reviews_reports(self, cog, ctx):
+        await add_tv_shows(cog, ctx)
+        await cog.reviews.callback(cog, ctx, category_name="TV Shows", item="ghost")
+        assert "no reviews" in ctx.send.await_args.args[0].casefold()

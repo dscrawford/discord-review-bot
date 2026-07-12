@@ -39,7 +39,7 @@ replaces your previous review.
 ```
 
 `reviewset` requires admin or Manage Server permission. One review wizard per user per
-server at a time; each question times out after 120 s.
+server at a time (plus a 30 s per-user cooldown); each question times out after 120 s.
 
 **Known wart:** a wizard reply that is itself a bot command (e.g. an answer starting
 with your prefix) is consumed as the answer *and* triggers that command.

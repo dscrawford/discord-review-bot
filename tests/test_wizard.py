@@ -3,7 +3,7 @@
 import pytest
 
 from reviews.parsing import parse_int_range, parse_nonempty
-from reviews.wizard import Question, WizardAborted, run_wizard
+from reviews.wizard import Question, WizardAborted, WizardCancelled, run_wizard
 
 
 def make_io(answers):
@@ -51,4 +51,32 @@ async def test_retry_limit_exhausted_aborts():
     bad = ["Severance", "a", "b", "c", "d"]  # 4th bad answer exceeds 3 retries
     prompts, ask, wait_for_reply = make_io(bad)
     with pytest.raises(WizardAborted):
+        await run_wizard(QUESTIONS, ask, wait_for_reply)
+
+
+@pytest.mark.parametrize("word", ["cancel", "CANCEL", "  Cancel "])
+async def test_cancel_at_any_question(word):
+    for position in range(len(QUESTIONS)):
+        answers = ["Severance", "9"]
+        answers[position] = word
+        _, ask, wait_for_reply = make_io(answers[: position + 1])
+        with pytest.raises(WizardCancelled):
+            await run_wizard(QUESTIONS, ask, wait_for_reply)
+
+
+async def test_cancel_beats_parsing():
+    # "cancel" must cancel even where it would otherwise be a valid text answer
+    _, ask, wait_for_reply = make_io(["cancel"])
+    with pytest.raises(WizardCancelled):
+        await run_wizard([Question("item", "Name?", parse_nonempty)], ask, wait_for_reply)
+
+
+async def test_timeout_propagates():
+    async def ask(text):
+        pass
+
+    async def wait_for_reply():
+        raise TimeoutError
+
+    with pytest.raises(TimeoutError):
         await run_wizard(QUESTIONS, ask, wait_for_reply)

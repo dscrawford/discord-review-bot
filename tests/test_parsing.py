@@ -2,7 +2,14 @@
 
 import pytest
 
-from reviews.parsing import ParseError, parse_check, parse_int_range, parse_thumbs
+from reviews.parsing import (
+    ParseError,
+    parse_check,
+    parse_comment,
+    parse_int_range,
+    parse_nonempty,
+    parse_thumbs,
+)
 
 
 class TestParseIntRange:
@@ -66,3 +73,35 @@ class TestParseCheck:
             parse_check("maybe")
         with pytest.raises(ParseError):
             parse_check("")
+
+
+class TestParseNonempty:
+    def test_returns_stripped_text(self):
+        assert parse_nonempty("  Severance ") == "Severance"
+
+    def test_empty_raises(self):
+        with pytest.raises(ParseError):
+            parse_nonempty("   ")
+
+    def test_too_long_raises(self):
+        with pytest.raises(ParseError):
+            parse_nonempty("x" * 201)
+        assert parse_nonempty("x" * 200) == "x" * 200
+
+
+class TestParseComment:
+    def test_returns_stripped_text(self):
+        assert parse_comment(" Great show. ") == "Great show."
+
+    @pytest.mark.parametrize("text", ["skip", "SKIP", "none", " skip "])
+    def test_skip_words_give_empty(self, text):
+        assert parse_comment(text) == ""
+
+    def test_empty_raises(self):
+        with pytest.raises(ParseError):
+            parse_comment("   ")
+
+    def test_too_long_raises(self):
+        with pytest.raises(ParseError):
+            parse_comment("x" * 1001)
+        assert parse_comment("x" * 1000) == "x" * 1000

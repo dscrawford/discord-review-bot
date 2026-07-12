@@ -44,6 +44,26 @@ def parse_thumbs(text: str) -> bool:
     raise ParseError("Please answer with 👍 or 👎 (or yes/no).")
 
 
+_COMMENT_SKIP_WORDS = frozenset({"skip", "none"})
+
+
+def parse_nonempty(text: str, max_len: int = 200) -> str:
+    """A required free-text answer (item/sub-item names)."""
+    text = text.strip()
+    if not text:
+        raise ParseError("Please give a non-empty answer.")
+    if len(text) > max_len:
+        raise ParseError(f"That's too long — please keep it under {max_len} characters.")
+    return text
+
+
+def parse_comment(text: str, max_len: int = 1000) -> str:
+    """Free-text comment; `skip`/`none` leaves it empty."""
+    if text.strip().casefold() in _COMMENT_SKIP_WORDS:
+        return ""
+    return parse_nonempty(text, max_len=max_len)
+
+
 def parse_int_range(text: str, lo: int, hi: int) -> int:
     text = text.strip()
     try:

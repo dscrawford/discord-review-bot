@@ -3,12 +3,17 @@
 import asyncio
 from datetime import datetime, timezone
 
+import discord
 from redbot.core import commands
 
 from . import embeds, storage, wizard
 
 CONFIRM_TIMEOUT = 30
 REPLY_TIMEOUT = 120
+LABEL_MAX_LEN = 80
+
+# For replies that echo user input back — never let them ping anyone.
+_NO_MENTIONS = discord.AllowedMentions.none()
 
 
 class Reviews(commands.Cog):
@@ -23,6 +28,7 @@ class Reviews(commands.Cog):
     # -- user commands ------------------------------------------------------
 
     @commands.guild_only()
+    @commands.cooldown(1, 30, commands.BucketType.user)
     @commands.command()
     async def review(self, ctx, *, category_name: str):
         """Write a review — I'll ask you each question in turn."""
@@ -31,7 +37,8 @@ class Reviews(commands.Cog):
             categories = await storage.list_categories(self.config, ctx.guild)
             available = ", ".join(c["name"] for c in categories.values()) or "none yet"
             await ctx.send(
-                f"No category named `{category_name}` exists. Available: {available}."
+                f"No category named `{category_name}` exists. Available: {available}.",
+                allowed_mentions=_NO_MENTIONS,
             )
             return
 
@@ -78,7 +85,10 @@ class Reviews(commands.Cog):
         """
         category = await storage.get_category(self.config, ctx.guild, category_name)
         if category is None:
-            await ctx.send(f"No category named `{category_name}` exists.")
+            await ctx.send(
+                f"No category named `{category_name}` exists.",
+                allowed_mentions=_NO_MENTIONS,
+            )
             return
         slug = storage.slugify(category["name"])
         items = await storage.get_items_in_category(self.config, ctx.guild, slug)
@@ -100,7 +110,10 @@ class Reviews(commands.Cog):
                 item_display = first["item"]
                 groups[first["sub_item"]] = reviews_list
         if not groups:
-            await ctx.send(f"No reviews for `{item}` in **{category['name']}**.")
+            await ctx.send(
+                f"No reviews for `{item}` in **{category['name']}**.",
+                allowed_mentions=_NO_MENTIONS,
+            )
             return
         await ctx.send(embed=embeds.item_summary_embed(category, item_display, groups))
 
@@ -145,6 +158,13 @@ class Reviews(commands.Cog):
             "scale_label": scale_label,
             "again_label": again_label,
         }
+        for value in category.values():
+            if not value.strip() or len(value) > LABEL_MAX_LEN:
+                await ctx.send(
+                    "Each name/label must be non-empty and at most "
+                    f"{LABEL_MAX_LEN} characters."
+                )
+                return
         try:
             await storage.add_category(self.config, ctx.guild, category)
         except storage.CategoryExists:

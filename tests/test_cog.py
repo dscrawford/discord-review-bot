@@ -67,6 +67,13 @@ class TestReviewsetAddcategory:
         assert len(cats) == 1
         assert "already exists" in ctx.send.await_args.args[0]
 
+    @pytest.mark.parametrize("bad", ["", "   ", "x" * 81])
+    async def test_invalid_labels_rejected(self, cog, ctx, config, empty_guild, bad):
+        await cog.reviewset_addcategory.callback(cog, ctx, bad, *LABELS)
+        await cog.reviewset_addcategory.callback(cog, ctx, "Food", bad, *LABELS[1:])
+        assert await storage.list_categories(config, empty_guild) == {}
+        assert "80" in ctx.send.await_args.args[0] or "empty" in ctx.send.await_args.args[0]
+
 
 class TestReviewsetList:
     async def test_empty_says_so(self, cog, ctx):
@@ -143,6 +150,14 @@ class TestReviewCommand:
         assert "no category" in ctx.send.await_args.args[0].casefold()
         cog.bot.wait_for.assert_not_awaited()
 
+    async def test_unknown_category_reply_cannot_ping(self, cog, ctx):
+        # echoing user input back must never trigger mentions
+        await cog.review.callback(cog, ctx, category_name="<@123456789012345678>")
+        mentions = ctx.send.await_args.kwargs["allowed_mentions"]
+        assert mentions.everyone is False
+        assert mentions.users == [] or mentions.users is False
+        assert mentions.roles == [] or mentions.roles is False
+
     async def test_double_session_rejected(self, cog, ctx, empty_guild):
         await add_tv_shows(cog, ctx)
         cog._active.add((empty_guild.id, 42))
@@ -214,3 +229,16 @@ class TestReviewsSummaryCommand:
         await add_tv_shows(cog, ctx)
         await cog.reviews.callback(cog, ctx, category_name="TV Shows", item="ghost")
         assert "no reviews" in ctx.send.await_args.args[0].casefold()
+        assert "allowed_mentions" in ctx.send.await_args.kwargs
+
+
+class TestCommandGuards:
+    def test_reviewset_requires_privileges(self, cog):
+        assert cog.reviewset.checks  # guild_only + admin_or_permissions
+
+    def test_user_commands_are_guild_only(self, cog):
+        assert cog.review.checks
+        assert cog.reviews.checks
+
+    def test_review_has_cooldown(self, cog):
+        assert cog.review._buckets._cooldown is not None

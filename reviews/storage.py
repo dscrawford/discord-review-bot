@@ -42,12 +42,15 @@ async def list_categories(config: Config, guild: discord.Guild) -> dict:
 async def remove_category(config: Config, guild: discord.Guild, name: str) -> bool:
     """Remove a category and all of its reviews. Returns False if absent."""
     slug = slugify(name)
-    async with config.guild(guild).categories() as categories:
-        if slug not in categories:
-            return False
-        del categories[slug]
+    categories = await config.guild(guild).categories()
+    if slug not in categories:
+        return False
+    # Two separate Config transactions: drop reviews first so a crash between
+    # them leaves an empty category rather than orphaned, invisible reviews.
     async with config.guild(guild).reviews() as reviews:
         reviews.pop(slug, None)
+    async with config.guild(guild).categories() as categories:
+        del categories[slug]
     return True
 
 

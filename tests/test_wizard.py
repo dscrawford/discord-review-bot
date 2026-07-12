@@ -1,7 +1,9 @@
 """Cycles 7-10: the wizard engine, driven with injected fake I/O."""
 
+import pytest
+
 from reviews.parsing import parse_int_range, parse_nonempty
-from reviews.wizard import Question, run_wizard
+from reviews.wizard import Question, WizardAborted, run_wizard
 
 
 def make_io(answers):
@@ -33,3 +35,20 @@ async def test_prompts_asked_in_order():
     prompts, ask, wait_for_reply = make_io(["Severance", "9"])
     await run_wizard(QUESTIONS, ask, wait_for_reply)
     assert prompts == ["Name of show?", "Quality (0-10)?"]
+
+
+async def test_invalid_answer_reprompts_then_succeeds():
+    prompts, ask, wait_for_reply = make_io(["Severance", "eleven", "9"])
+    result = await run_wizard(QUESTIONS, ask, wait_for_reply)
+    assert result == {"item": "Severance", "quality": 9}
+    # original two prompts plus one re-prompt carrying the parser's error
+    assert len(prompts) == 3
+    assert "whole number" in prompts[2]
+    assert "Quality (0-10)?" in prompts[2]
+
+
+async def test_retry_limit_exhausted_aborts():
+    bad = ["Severance", "a", "b", "c", "d"]  # 4th bad answer exceeds 3 retries
+    prompts, ask, wait_for_reply = make_io(bad)
+    with pytest.raises(WizardAborted):
+        await run_wizard(QUESTIONS, ask, wait_for_reply)

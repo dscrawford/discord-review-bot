@@ -20,6 +20,20 @@ def _normalize(text: str) -> str:
     return text.strip().casefold()
 
 
+_CHECK_YES = frozenset({"✅", "☑", "✔", "yes", "y", "true"})
+_CHECK_NO = frozenset({"❌", "✖", "no", "n", "false"})
+
+
+def parse_check(text: str) -> bool:
+    """✅ or ❌ — also accepts yes/no."""
+    normalized = _normalize(text)
+    if normalized in _CHECK_YES:
+        return True
+    if normalized in _CHECK_NO:
+        return False
+    raise ParseError("Please answer with ✅ or ❌ (or yes/no).")
+
+
 def parse_thumbs(text: str) -> bool:
     """👍 or 👎 — neutral answers count as 👎."""
     normalized = _normalize(text)

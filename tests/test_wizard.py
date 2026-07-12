@@ -3,7 +3,23 @@
 import pytest
 
 from reviews.parsing import parse_int_range, parse_nonempty
-from reviews.wizard import Question, WizardAborted, WizardCancelled, run_wizard
+from reviews.parsing import ParseError
+from reviews.wizard import (
+    Question,
+    WizardAborted,
+    WizardCancelled,
+    build_questions,
+    run_wizard,
+)
+
+CATEGORY = {
+    "name": "TV Shows",
+    "item_label": "Name of show",
+    "sub_item_label": "Season",
+    "quality_label": "Quality",
+    "scale_label": "Entertainment Gotten",
+    "again_label": "Would I watch it again",
+}
 
 
 def make_io(answers):
@@ -80,3 +96,40 @@ async def test_timeout_propagates():
 
     with pytest.raises(TimeoutError):
         await run_wizard(QUESTIONS, ask, wait_for_reply)
+
+
+class TestBuildQuestions:
+    def test_fixed_order_of_eight(self):
+        keys = [q.key for q in build_questions(CATEGORY)]
+        assert keys == [
+            "item",
+            "sub_item",
+            "quality",
+            "scale",
+            "liked",
+            "recommend",
+            "again",
+            "comment",
+        ]
+
+    def test_prompts_carry_category_labels(self):
+        by_key = {q.key: q.prompt for q in build_questions(CATEGORY)}
+        assert "Name of show" in by_key["item"]
+        assert "Season" in by_key["sub_item"]
+        assert "Quality" in by_key["quality"] and "0-10" in by_key["quality"]
+        assert "Entertainment Gotten" in by_key["scale"] and "0-5" in by_key["scale"]
+        assert "Would I watch it again" in by_key["again"]
+        assert "skip" in by_key["comment"]
+
+    def test_parsers_wired_to_right_ranges(self):
+        by_key = {q.key: q.parser for q in build_questions(CATEGORY)}
+        assert by_key["quality"]("10") == 10
+        with pytest.raises(ParseError):
+            by_key["quality"]("11")
+        assert by_key["scale"]("5") == 5
+        with pytest.raises(ParseError):
+            by_key["scale"]("6")
+        assert by_key["liked"]("neutral") is False
+        assert by_key["recommend"]("✅") is True
+        assert by_key["again"]("❌") is False
+        assert by_key["comment"]("skip") == ""

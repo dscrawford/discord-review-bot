@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Sequence
 
+from . import parsing
 from .parsing import ParseError
 
 
@@ -19,6 +20,32 @@ class WizardAborted(Exception):
 
 class WizardCancelled(Exception):
     """The user typed the cancel keyword."""
+
+
+def build_questions(category: dict) -> list[Question]:
+    """The fixed 8-question review sequence, labeled from a category dict."""
+    return [
+        Question("item", f"{category['item_label']}?", parsing.parse_nonempty),
+        Question("sub_item", f"{category['sub_item_label']}?", parsing.parse_nonempty),
+        Question(
+            "quality",
+            f"{category['quality_label']} (0-10)?",
+            lambda t: parsing.parse_int_range(t, 0, 10),
+        ),
+        Question(
+            "scale",
+            f"{category['scale_label']} (0-5)?",
+            lambda t: parsing.parse_int_range(t, 0, 5),
+        ),
+        Question(
+            "liked", "Do I like it? (👍/👎 — neutral counts as 👎)", parsing.parse_thumbs
+        ),
+        Question("recommend", "Would I recommend it? (✅/❌)", parsing.parse_check),
+        Question("again", f"{category['again_label']}? (✅/❌)", parsing.parse_check),
+        Question(
+            "comment", "Comment? (type `skip` to leave it empty)", parsing.parse_comment
+        ),
+    ]
 
 
 async def run_wizard(

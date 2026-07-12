@@ -65,3 +65,69 @@ class TestCategories:
         assert await storage.remove_category(config, empty_guild, "TV Shows") is True
         assert await storage.get_category(config, empty_guild, "TV Shows") is None
         assert await storage.remove_category(config, empty_guild, "TV Shows") is False
+
+
+def make_review(user_id=1, item="Severance", sub_item="Season 1", quality=9):
+    return {
+        "item": item,
+        "sub_item": sub_item,
+        "quality": quality,
+        "scale": 5,
+        "liked": True,
+        "recommend": True,
+        "again": True,
+        "comment": "Great.",
+        "author_id": user_id,
+        "author_name": f"user{user_id}",
+        "timestamp": "2026-07-12T00:00:00+00:00",
+    }
+
+
+class TestReviews:
+    async def test_save_and_fetch(self, config, empty_guild):
+        review = make_review()
+        replaced = await storage.save_review(config, empty_guild, "tv shows", review)
+        assert replaced is False
+        got = await storage.get_reviews_for_item(
+            config, empty_guild, "tv shows", "severance", "SEASON 1"
+        )
+        assert got == [review]
+
+    async def test_same_user_same_item_replaces(self, config, empty_guild):
+        await storage.save_review(config, empty_guild, "tv shows", make_review(quality=9))
+        replaced = await storage.save_review(
+            config, empty_guild, "tv shows", make_review(quality=3)
+        )
+        assert replaced is True
+        got = await storage.get_reviews_for_item(
+            config, empty_guild, "tv shows", "Severance", "Season 1"
+        )
+        assert len(got) == 1
+        assert got[0]["quality"] == 3
+
+    async def test_different_sub_item_coexists(self, config, empty_guild):
+        await storage.save_review(config, empty_guild, "tv shows", make_review())
+        replaced = await storage.save_review(
+            config, empty_guild, "tv shows", make_review(sub_item="Season 2")
+        )
+        assert replaced is False
+        items = await storage.get_items_in_category(config, empty_guild, "tv shows")
+        assert len(items) == 2
+
+    async def test_different_user_coexists(self, config, empty_guild):
+        await storage.save_review(config, empty_guild, "tv shows", make_review(user_id=1))
+        replaced = await storage.save_review(
+            config, empty_guild, "tv shows", make_review(user_id=2)
+        )
+        assert replaced is False
+        got = await storage.get_reviews_for_item(
+            config, empty_guild, "tv shows", "Severance", "Season 1"
+        )
+        assert {r["author_id"] for r in got} == {1, 2}
+
+    async def test_empty_category_has_no_items(self, config, empty_guild):
+        assert await storage.get_items_in_category(config, empty_guild, "tv shows") == {}
+        assert (
+            await storage.get_reviews_for_item(config, empty_guild, "tv shows", "x", "y")
+            == []
+        )

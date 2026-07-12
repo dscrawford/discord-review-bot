@@ -58,6 +58,34 @@ def get_config(cog) -> Config:
     return config
 
 
+async def save_review(
+    config: Config, guild: discord.Guild, category_slug: str, review: dict
+) -> bool:
+    """Store a review; returns True if it replaced the user's previous one."""
+    item_key = make_item_key(review["item"], review["sub_item"])
+    user_key = str(review["author_id"])
+    async with config.guild(guild).reviews() as reviews:
+        item_reviews = reviews.setdefault(category_slug, {}).setdefault(item_key, {})
+        replaced = user_key in item_reviews
+        item_reviews[user_key] = review
+    return replaced
+
+
+async def get_reviews_for_item(
+    config: Config, guild: discord.Guild, category_slug: str, item: str, sub_item: str
+) -> list[dict]:
+    items = await get_items_in_category(config, guild, category_slug)
+    return list(items.get(make_item_key(item, sub_item), {}).values())
+
+
+async def get_items_in_category(
+    config: Config, guild: discord.Guild, category_slug: str
+) -> dict:
+    """item_key -> {user_id: review} for one category."""
+    reviews = await config.guild(guild).reviews()
+    return reviews.get(category_slug, {})
+
+
 def register_defaults(config: Config) -> None:
     config.register_guild(
         # slug -> {name, item_label, sub_item_label, quality_label, scale_label, again_label}

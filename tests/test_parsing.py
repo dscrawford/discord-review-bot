@@ -2,7 +2,7 @@
 
 import pytest
 
-from reviews.parsing import ParseError, parse_int_range
+from reviews.parsing import ParseError, parse_int_range, parse_thumbs
 
 
 class TestParseIntRange:
@@ -30,3 +30,23 @@ class TestParseIntRange:
             parse_int_range("7.5", 0, 10)
         with pytest.raises(ParseError):
             parse_int_range("", 0, 10)
+
+
+class TestParseThumbs:
+    @pytest.mark.parametrize("text", ["👍", "👍🏻", "yes", "Y", "  like ", "up", "true"])
+    def test_positive(self, text):
+        assert parse_thumbs(text) is True
+
+    @pytest.mark.parametrize("text", ["👎", "👎🏻", "no", "N", "down", "false", "dislike"])
+    def test_negative(self, text):
+        assert parse_thumbs(text) is False
+
+    @pytest.mark.parametrize("text", ["neutral", "meh", "Neutral"])
+    def test_neutral_counts_as_negative(self, text):
+        assert parse_thumbs(text) is False
+
+    def test_garbage_raises(self):
+        with pytest.raises(ParseError):
+            parse_thumbs("banana")
+        with pytest.raises(ParseError):
+            parse_thumbs("")

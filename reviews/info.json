@@ -1,0 +1,11 @@
+{
+  "author": ["Daniel Crawford"],
+  "description": "Review anything with admin-defined categories. Admins create categories with custom labels (TV shows, food, ...); members submit reviews through a guided wizard (quality 0-10, a 0-5 scale, like/recommend/again, comment), and each review is posted as an embed. Re-reviewing the same item replaces your previous review.",
+  "short": "Structured reviews with admin-defined categories",
+  "end_user_data_statement": "This cog stores the Discord user IDs, display names, and review contents (scores and free-text comments) of users who submit reviews, per guild. A user's review of an item is deleted when they replace it or when an admin removes its category.",
+  "install_msg": "Thanks for installing Reviews! Load it with `[p]load reviews`, then create a category with `[p]reviewset addcategory`.",
+  "min_bot_version": "3.5.0",
+  "min_python_version": [3, 11, 0],
+  "tags": ["review", "rating", "fun", "utility"],
+  "type": "COG"
+}

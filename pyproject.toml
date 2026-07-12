@@ -1,0 +1,5 @@
+# Test configuration only — this repo is a Red-DiscordBot cog repo, not an
+# installable Python package (Red's Downloader copies the cog package directly).
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

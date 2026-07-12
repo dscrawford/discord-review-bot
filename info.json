@@ -1,0 +1,6 @@
+{
+  "author": ["Daniel Crawford"],
+  "description": "Structured review cogs for Red-DiscordBot: admin-defined review categories, a guided in-channel review wizard, and per-item summaries.",
+  "short": "Structured reviews for anything",
+  "install_msg": "Thanks for adding the reviews repo! Install the cog with `[p]cog install <repo> reviews`."
+}

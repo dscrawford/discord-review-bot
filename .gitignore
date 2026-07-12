@@ -1,0 +1,8 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dev environment (created by flake.nix shellHook / direnv)
+.venv/
+.direnv/

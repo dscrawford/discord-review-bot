@@ -24,6 +24,24 @@ def aggregate(reviews: list[dict]) -> dict:
 _MAX_AUTHOR_LINES = 10
 _MAX_COMMENT_LEN = 60
 
+# Discord hard limits, with headroom: field value 1024, description 4096, 25 fields.
+_FIELD_VALUE_BUDGET = 1000
+_DESCRIPTION_BUDGET = 4000
+_MAX_FIELDS = 25
+
+
+def _join_within(lines: list[str], budget: int, more_word: str) -> str:
+    """Join lines, dropping the tail with an '…and N more' note if over budget."""
+    kept: list[str] = []
+    used = 0
+    for index, line in enumerate(lines):
+        if used + len(line) + 1 > budget:
+            kept.append(f"…and {len(lines) - index} more {more_word}")
+            break
+        kept.append(line)
+        used += len(line) + 1
+    return "\n".join(kept)
+
 
 def _plural_reviews(count: int) -> str:
     return f"{count} review" if count == 1 else f"{count} reviews"
@@ -43,7 +61,7 @@ def item_listing_embed(category: dict, items: dict) -> discord.Embed:
         )
     return discord.Embed(
         title=f"{category['name']} reviews",
-        description="\n".join(lines),
+        description=_join_within(lines, _DESCRIPTION_BUDGET, "items"),
         color=discord.Color.blurple(),
     )
 
@@ -53,7 +71,12 @@ def item_summary_embed(
 ) -> discord.Embed:
     """One field per sub-item, with aggregate stats and per-author lines."""
     embed = discord.Embed(title=item_display, color=discord.Color.blurple())
-    for sub_item, reviews in groups.items():
+    for position, (sub_item, reviews) in enumerate(groups.items()):
+        if position == _MAX_FIELDS - 1 and len(groups) > _MAX_FIELDS:
+            embed.add_field(
+                name="…", value=f"and {len(groups) - position} more", inline=False
+            )
+            break
         agg = aggregate(reviews)
         lines = [
             f"Avg {category['quality_label']}: {agg['avg_quality']}/10 · "
@@ -67,14 +90,23 @@ def item_summary_embed(
                 comment = review["comment"][:_MAX_COMMENT_LEN]
                 line += f' "{comment}"'
             lines.append(line)
-        embed.add_field(name=sub_item, value="\n".join(lines), inline=False)
+        embed.add_field(
+            name=sub_item,
+            value=_join_within(lines, _FIELD_VALUE_BUDGET, "reviews"),
+            inline=False,
+        )
     return embed
 
 
 def category_listing_embed(categories: dict) -> discord.Embed:
     """One field per category, showing its labels."""
     embed = discord.Embed(title="Review categories", color=discord.Color.blurple())
-    for category in categories.values():
+    for position, category in enumerate(categories.values()):
+        if position == _MAX_FIELDS - 1 and len(categories) > _MAX_FIELDS:
+            embed.add_field(
+                name="…", value=f"and {len(categories) - position} more", inline=False
+            )
+            break
         embed.add_field(
             name=category["name"],
             value=(

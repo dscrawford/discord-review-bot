@@ -2,6 +2,7 @@
 
 from reviews.embeds import (
     aggregate,
+    category_listing_embed,
     item_listing_embed,
     item_summary_embed,
     review_embed,
@@ -87,6 +88,41 @@ class TestAggregate:
 
     def test_empty(self):
         assert aggregate([]) == {"count": 0}
+
+
+class TestEmbedSizeLimits:
+    """Discord hard limits: title 256, description 4096, field value 1024, 25 fields."""
+
+    def test_review_embed_title_within_256(self):
+        review = dict(REVIEW, item="x" * 100, sub_item="y" * 100)
+        assert len(review_embed(CATEGORY, review, replaced=False).to_dict()["title"]) <= 256
+
+    def test_summary_field_values_within_1024(self):
+        reviews = [
+            dict(REVIEW, author_name="w" * 32, comment="c" * 60) for _ in range(50)
+        ]
+        data = item_summary_embed(CATEGORY, "Severance", {"Season 1": reviews}).to_dict()
+        for field in data["fields"]:
+            assert len(field["value"]) <= 1024
+
+    def test_summary_capped_at_25_fields(self):
+        groups = {f"Season {i}": [dict(REVIEW)] for i in range(40)}
+        data = item_summary_embed(CATEGORY, "Severance", groups).to_dict()
+        assert len(data["fields"]) <= 25
+        assert "more" in str(data).casefold()
+
+    def test_listing_description_within_4096(self):
+        items = {
+            f"item{i}\x1fsub": {"1": dict(REVIEW, item=f"Item {i} " + "x" * 90)}
+            for i in range(200)
+        }
+        data = item_listing_embed(CATEGORY, items).to_dict()
+        assert len(data["description"]) <= 4096
+        assert "more" in data["description"].casefold()
+
+    def test_category_listing_capped_at_25_fields(self):
+        categories = {f"cat{i}": dict(CATEGORY, name=f"Cat {i}") for i in range(40)}
+        assert len(category_listing_embed(categories).to_dict()["fields"]) <= 25
 
 
 class TestItemListingEmbed:

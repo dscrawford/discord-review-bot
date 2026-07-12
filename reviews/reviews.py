@@ -1,12 +1,14 @@
 """The Reviews cog: admin-defined review categories + guided review wizard."""
 
 import asyncio
+from datetime import datetime, timezone
 
 from redbot.core import commands
 
-from . import embeds, storage
+from . import embeds, storage, wizard
 
 CONFIRM_TIMEOUT = 30
+REPLY_TIMEOUT = 120
 
 
 class Reviews(commands.Cog):
@@ -15,6 +17,67 @@ class Reviews(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.config = storage.get_config(self)
+        # (guild_id, user_id) pairs with a wizard in progress
+        self._active: set[tuple[int, int]] = set()
+
+    # -- user commands ------------------------------------------------------
+
+    @commands.guild_only()
+    @commands.command()
+    async def review(self, ctx, *, category_name: str):
+        """Write a review — I'll ask you each question in turn."""
+        category = await storage.get_category(self.config, ctx.guild, category_name)
+        if category is None:
+            categories = await storage.list_categories(self.config, ctx.guild)
+            available = ", ".join(c["name"] for c in categories.values()) or "none yet"
+            await ctx.send(
+                f"No category named `{category_name}` exists. Available: {available}."
+            )
+            return
+
+        session = (ctx.guild.id, ctx.author.id)
+        if session in self._active:
+            await ctx.send(
+                "You already have a review in progress here — "
+                "finish it or type `cancel`."
+            )
+            return
+
+        self._active.add(session)
+        try:
+            answers = await wizard.run_wizard(
+                wizard.build_questions(category),
+                ask=ctx.send,
+                wait_for_reply=self._make_reply_waiter(ctx),
+            )
+        except wizard.WizardCancelled:
+            await ctx.send("Review cancelled.")
+        except wizard.WizardAborted:
+            await ctx.send("Too many invalid answers — review abandoned.")
+        except asyncio.TimeoutError:
+            await ctx.send("Review timed out.")
+        else:
+            review = {
+                **answers,
+                "author_id": ctx.author.id,
+                "author_name": ctx.author.display_name,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+            slug = storage.slugify(category["name"])
+            replaced = await storage.save_review(self.config, ctx.guild, slug, review)
+            await ctx.send(embed=embeds.review_embed(category, review, replaced=replaced))
+        finally:
+            self._active.discard(session)
+
+    def _make_reply_waiter(self, ctx):
+        def check(message):
+            return message.author == ctx.author and message.channel == ctx.channel
+
+        async def wait_for_reply():
+            message = await self.bot.wait_for("message", check=check, timeout=REPLY_TIMEOUT)
+            return message.content
+
+        return wait_for_reply
 
     # -- admin commands -----------------------------------------------------
 

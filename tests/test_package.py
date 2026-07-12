@@ -19,3 +19,4 @@ async def test_cog_registers_guild_defaults():
     defaults = cog.config.defaults["GUILD"]
     assert defaults["categories"] == {}
     assert defaults["reviews"] == {}
+    assert cog._active == set()  # session-lock registry starts empty

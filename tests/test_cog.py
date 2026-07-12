@@ -24,8 +24,14 @@ def cog(config):
     cog = Reviews.__new__(Reviews)  # skip __init__'s Config.get_conf
     cog.bot = bot
     cog.config = config
-    cog.__init_subclass__ = None  # unused; keeps linters quiet
+    cog._active = set()
     return cog
+
+
+def scripted_messages(*contents):
+    return [SimpleNamespace(content=c) for c in contents]
+
+GOOD_ANSWERS = ("Severance", "Season 1", "9", "5", "👍", "✅", "❌", "Great.")
 
 
 @pytest.fixture
@@ -101,3 +107,71 @@ class TestReviewsetRemovecategory:
     async def test_missing_category_reports(self, cog, ctx):
         await cog.reviewset_removecategory.callback(cog, ctx, name="nope")
         assert "no category" in ctx.send.await_args.args[0].casefold()
+
+
+class TestReviewCommand:
+    async def test_full_run_saves_and_posts_embed(self, cog, ctx, config, empty_guild):
+        await add_tv_shows(cog, ctx)
+        cog.bot.wait_for.side_effect = scripted_messages(*GOOD_ANSWERS)
+        await cog.review.callback(cog, ctx, category_name="TV Shows")
+
+        saved = await storage.get_reviews_for_item(
+            config, empty_guild, "tv shows", "Severance", "Season 1"
+        )
+        assert len(saved) == 1
+        assert saved[0]["quality"] == 9
+        assert saved[0]["liked"] is True
+        assert saved[0]["again"] is False
+        assert saved[0]["author_id"] == 42
+        assert saved[0]["timestamp"]
+
+        embed = ctx.send.await_args.kwargs["embed"]
+        assert "Severance" in str(embed.to_dict())
+        assert cog._active == set()
+
+    async def test_replacement_noted(self, cog, ctx, config, empty_guild):
+        await add_tv_shows(cog, ctx)
+        cog.bot.wait_for.side_effect = scripted_messages(*GOOD_ANSWERS)
+        await cog.review.callback(cog, ctx, category_name="TV Shows")
+        cog.bot.wait_for.side_effect = scripted_messages(*GOOD_ANSWERS)
+        await cog.review.callback(cog, ctx, category_name="TV Shows")
+        embed = ctx.send.await_args.kwargs["embed"]
+        assert "replace" in embed.to_dict()["footer"]["text"].casefold()
+
+    async def test_unknown_category_reports(self, cog, ctx):
+        await cog.review.callback(cog, ctx, category_name="nope")
+        assert "no category" in ctx.send.await_args.args[0].casefold()
+        cog.bot.wait_for.assert_not_awaited()
+
+    async def test_double_session_rejected(self, cog, ctx, empty_guild):
+        await add_tv_shows(cog, ctx)
+        cog._active.add((empty_guild.id, 42))
+        await cog.review.callback(cog, ctx, category_name="TV Shows")
+        assert "in progress" in ctx.send.await_args.args[0].casefold()
+        cog.bot.wait_for.assert_not_awaited()
+
+    async def test_cancel_sends_notice_and_releases_lock(
+        self, cog, ctx, config, empty_guild
+    ):
+        await add_tv_shows(cog, ctx)
+        cog.bot.wait_for.side_effect = scripted_messages("cancel")
+        await cog.review.callback(cog, ctx, category_name="TV Shows")
+        assert "cancel" in ctx.send.await_args.args[0].casefold()
+        assert cog._active == set()
+        assert await storage.get_items_in_category(config, empty_guild, "tv shows") == {}
+
+    async def test_timeout_sends_notice_and_releases_lock(self, cog, ctx):
+        import asyncio
+
+        await add_tv_shows(cog, ctx)
+        cog.bot.wait_for.side_effect = asyncio.TimeoutError
+        await cog.review.callback(cog, ctx, category_name="TV Shows")
+        assert "timed out" in ctx.send.await_args.args[0].casefold()
+        assert cog._active == set()
+
+    async def test_retry_exhaustion_sends_notice(self, cog, ctx):
+        await add_tv_shows(cog, ctx)
+        cog.bot.wait_for.side_effect = scripted_messages(" ", " ", " ", " ")
+        await cog.review.callback(cog, ctx, category_name="TV Shows")
+        assert "invalid" in ctx.send.await_args.args[0].casefold()
+        assert cog._active == set()
